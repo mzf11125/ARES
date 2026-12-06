@@ -1,0 +1,48 @@
+name: Sync upstream
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository != 'Fatihmaull/ARES'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add upstream and fetch main only
+        run: |
+          git remote add upstream https://github.com/Fatihmaull/ARES.git
+          git fetch upstream main
+
+      - name: Refuse if dirty or ahead
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Working tree is dirty, refusing to sync" >&2
+            exit 1
+          fi
+          ahead=$(git rev-list --count upstream/main..HEAD)
+          if [ "$ahead" -ne 0 ]; then
+            echo "This repo has $ahead local commit(s) ahead of upstream, refusing to sync" >&2
+            exit 1
+          fi
+
+      - name: Fast forward main
+        run: git merge --ff-only upstream/main
+
+      - name: Push to origin only
+        run: git push origin main
