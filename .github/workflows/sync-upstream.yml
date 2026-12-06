@@ -17,32 +17,58 @@ jobs:
     if: github.repository != 'Fatihmaull/ARES'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout this repo
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Add upstream and fetch main only
+      - name: Set git identity
         run: |
-          git remote add upstream https://github.com/Fatihmaull/ARES.git
-          git fetch upstream main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Refuse if dirty or ahead
+      - name: Fetch upstream main only
+        run: |
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/Fatihmaull/ARES.git
+          git fetch upstream main:refs/remotes/upstream/main
+
+      - name: Refuse if working tree is dirty
         run: |
           if [ -n "$(git status --porcelain)" ]; then
             echo "Working tree is dirty, refusing to sync" >&2
             exit 1
           fi
-          ahead=$(git rev-list --count upstream/main..HEAD)
-          if [ "$ahead" -ne 0 ]; then
-            echo "This repo has $ahead local commit(s) ahead of upstream, refusing to sync" >&2
+
+      - name: Guard local changes
+        run: |
+          set -uo pipefail
+          allowed=".github/workflows/sync-upstream.yml
+          README.md"
+          fail=0
+          for c in $(git rev-list --no-merges upstream/main..HEAD); do
+            while IFS= read -r f; do
+              if [ -n "$f" ] && ! printf '%s\n' "$allowed" | grep -Fxq -- "$f"; then
+                echo "Local commit $c touches disallowed file: $f" >&2
+                fail=1
+              fi
+            done < <(git diff-tree --no-commit-id --name-only -r "$c")
+          done
+          while IFS= read -r f; do
+            if [ -n "$f" ] && ! printf '%s\n' "$allowed" | grep -Fxq -- "$f"; then
+              echo "Local tree diff touches disallowed file: $f" >&2
+              fail=1
+            fi
+          done < <(git diff --name-only upstream/main...HEAD)
+          if [ "$fail" -ne 0 ]; then
+            echo "Refusing to sync because local changes touch files outside the mirror allowlist" >&2
             exit 1
           fi
 
-      - name: Fast forward main
-        run: git merge --ff-only upstream/main
+      - name: Rebase local commits onto upstream main
+        run: git rebase upstream/main
 
       - name: Push to origin only
-        run: git push origin main
+        run: git push --force-with-lease origin main
