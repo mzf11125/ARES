@@ -1,5 +1,8 @@
 ### ARES Solana Security Tool
 
+> **This repository is a one-way mirror of [Fatihmaull/ARES](https://github.com/Fatihmaull/ARES).**
+> Only `main` is synced, daily. Make edits in Fatihmaull/ARES, not here.
+
 **ARES Solana Security Tool** (**ASST**) — a multi-agent security stack for
 teams shipping Solana (and related) software. Deployed as **Assurance Run**:
 orchestrated checks + commit-bound evidence, not a one-shot "audit".
